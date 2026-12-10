@@ -17,7 +17,7 @@ import latent_preview
 
 from ..flower_model import FloweR
 from ..flow_utils import frames_norm, occl_renorm
-from ..sampling_utils import histogram_match_tensor, apply_controlnet, do_sample, frame_to_preview, get_cond_for_frame
+from ..sampling_utils import histogram_match_tensor, apply_controlnet, do_sample, frame_to_preview, get_conds_for_frame
 
 logger = logging.getLogger(__name__)
 
@@ -109,8 +109,7 @@ class SDCNTxt2Vid:
             loop_frames = min(loop_frames, num_frames - 1)
 
         # --- Step 1: Generate or use first frame ---
-        pos_cond = get_cond_for_frame(positive, 0)
-        neg_cond = get_cond_for_frame(negative, 0)
+        pos_cond, neg_cond = get_conds_for_frame(positive, negative, 0)
 
         if init_image is not None:
             # Resize init image to target dimensions
@@ -280,8 +279,7 @@ class SDCNTxt2Vid:
 
             # Get conditioning for this frame (supports prompt scheduling)
             frame_num = i + 1
-            pos_cond = get_cond_for_frame(positive, frame_num)
-            neg_cond = get_cond_for_frame(negative, frame_num)
+            pos_cond, neg_cond = get_conds_for_frame(positive, negative, frame_num)
             if control_net is not None:
                 pos_cond, neg_cond = apply_controlnet(pos_cond, neg_cond, control_net, pred_next_img, cn_strength, vae)
 

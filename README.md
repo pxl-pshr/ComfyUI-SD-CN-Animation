@@ -76,10 +76,16 @@ Input frames whose width or height isn't a multiple of 8 (e.g. 854×480) are cen
 
 ### ControlNet
 
-Wire a **Load ControlNet Model** node into the `control_net` input:
+**Depth, canny, lineart, etc.:** preprocess the input video and apply it with a regular **Apply ControlNet** node before the animation node. When the hint is a batch of images, frame N of the batch is used as the hint for frame N:
 
-- **Vid2Vid:** The current input video frame is automatically used as the ControlNet hint each frame. Great with depth, canny, or lineart ControlNets to preserve structure.
-- **Txt2Vid:** The FloweR-predicted frame is used as the hint.
+```
+VHS_LoadVideo ──→ LineArtPreprocessor ──→ Apply ControlNet ──→ positive / negative ──→ SD-CN Animation Vid2Vid
+```
+
+**Tile:** the node's own `control_net` input uses the raw frame as the hint, which suits ControlNets that take plain RGB:
+
+- **Vid2Vid:** the current input video frame is the hint each frame.
+- **Txt2Vid:** the FloweR-predicted frame is the hint.
 
 ### Prompt Scheduling (Experimental)
 
@@ -143,12 +149,12 @@ All values are per-frame, so even subtle settings produce visible effects over 6
 Apply additional ControlNets or IPAdapter to the **conditioning before** passing it into the animation node:
 
 ```
-CLIPTextEncode ──→ IPAdapterApply ──→ ControlNetApply ──→ positive
-                                                            ↓
-                                                     SDCNVid2Vid ← control_net (per-frame depth/canny)
+CLIPTextEncode ──→ IPAdapterApply ──→ Apply ControlNet (depth) ──→ Apply ControlNet (lineart) ──→ positive / negative
+                                                                                                        ↓
+                                                                                                 SDCNVid2Vid
 ```
 
-ControlNets applied to conditioning beforehand use static hints. The node's `control_net` input is the one that gets updated per-frame.
+A single hint image applies to every frame; a batch of hints is used per frame.
 
 ## Tips
 

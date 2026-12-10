@@ -13,36 +13,57 @@ import latent_preview
 logger = logging.getLogger(__name__)
 
 
-def get_cond_for_frame(conditioning, frame_index):
+def get_conds_for_frame(positive, negative, frame_index):
     """
-    Slice batched conditioning at a given frame index.
-    Entries with batch dim == 1 are passed through unchanged, so scheduled and
-    plain conditioning can be mixed (e.g. via ConditioningCombine).
-    Compatible with FizzNodes BatchPromptSchedule output.
+    Slice batched positive/negative conditioning to one frame: scheduled prompts
+    (e.g. FizzNodes BatchPromptSchedule) and ControlNet hints applied with a batch
+    of images (e.g. a preprocessed video through Apply ControlNet). Each frame is
+    sampled on its own, so without this ComfyUI would use hint 0 for every frame.
     """
-    if conditioning is None or len(conditioning) == 0:
-        return conditioning
+    cnets = {}
+    return _cond_for_frame(positive, frame_index, cnets), _cond_for_frame(negative, frame_index, cnets)
 
-    if all(t[0].shape[0] <= 1 for t in conditioning):
-        return conditioning
 
+def _cond_for_frame(conditioning, frame_index, cnets):
     sliced = []
     for t in conditioning:
-        batch = t[0].shape[0]
-        if batch <= 1:
-            sliced.append(t)
-            continue
-
-        # Clamp frame index to this entry's available range
-        idx = min(frame_index, batch - 1)
-        tensor = t[0][idx:idx+1]
-        d = t[1].copy()
-        # Slice only dict tensors that are batched per-frame alongside the cond tensor
-        for k, v in d.items():
-            if isinstance(v, torch.Tensor) and v.ndim >= 1 and v.shape[0] == batch:
-                d[k] = v[idx:idx+1]
+        tensor, d = t[0], t[1]
+        batch = tensor.shape[0]
+        if batch > 1:
+            idx = min(frame_index, batch - 1)
+            tensor = tensor[idx:idx+1]
+            # Slice only dict tensors that are batched per-frame alongside the cond tensor
+            d = {k: v[idx:idx+1] if isinstance(v, torch.Tensor) and v.ndim >= 1 and v.shape[0] == batch else v
+                 for k, v in d.items()}
+        if d.get('control') is not None:
+            d = d.copy()
+            d['control'] = _control_for_frame(d['control'], frame_index, cnets)
         sliced.append([tensor, d])
     return sliced
+
+
+def _control_for_frame(control, frame_index, cnets):
+    """
+    ControlNet chain with batched hints sliced to frame_index. Results are cached
+    in cnets so positive and negative keep sharing one object and can batch.
+    """
+    if control is None:
+        return None
+    if control in cnets:
+        return cnets[control]
+    prev = _control_for_frame(control.previous_controlnet, frame_index, cnets)
+    hint = control.cond_hint_original
+    batched = hint is not None and hint.shape[0] > 1
+    if batched or prev is not control.previous_controlnet:
+        c = control.copy()
+        c.set_previous_controlnet(prev)
+        if batched:
+            idx = min(frame_index, hint.shape[0] - 1)
+            c.cond_hint_original = hint[idx:idx+1]
+    else:
+        c = control
+    cnets[control] = c
+    return c
 
 
 def histogram_match_tensor(source, reference):
