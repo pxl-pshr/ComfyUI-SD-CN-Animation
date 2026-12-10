@@ -73,25 +73,32 @@ def histogram_match_tensor(source, reference):
     return torch.from_numpy(matched).unsqueeze(0).to(source.device)
 
 
-def apply_controlnet_to_cond(conditioning, control_net, hint_image, strength):
+def apply_controlnet(positive, negative, control_net, hint_image, strength, vae):
     """
-    Apply ControlNet hint to conditioning, matching ComfyUI's ControlNetApply pattern.
+    Apply a ControlNet hint to positive and negative, matching ComfyUI's ControlNetApplyAdvanced.
+    Both share one ControlNet object per previous control so cond and uncond can batch together.
     hint_image: (1, H, W, 3) float32 [0,1]
     """
     if strength == 0 or control_net is None:
-        return conditioning
+        return positive, negative
 
     control_hint = hint_image.movedim(-1, 1)  # (1, 3, H, W)
-    c = []
-    for t in conditioning:
-        n = [t[0], t[1].copy()]
-        c_net = control_net.copy().set_cond_hint(control_hint, strength)
-        if 'control' in t[1]:
-            c_net.set_previous_controlnet(t[1]['control'])
-        n[1]['control'] = c_net
-        n[1]['control_apply_to_uncond'] = True
-        c.append(n)
-    return c
+    cnets = {}
+    out = []
+    for conditioning in (positive, negative):
+        c = []
+        for t in conditioning:
+            d = t[1].copy()
+            prev_cnet = d.get('control', None)
+            if prev_cnet not in cnets:
+                c_net = control_net.copy().set_cond_hint(control_hint, strength, vae=vae)
+                c_net.set_previous_controlnet(prev_cnet)
+                cnets[prev_cnet] = c_net
+            d['control'] = cnets[prev_cnet]
+            d['control_apply_to_uncond'] = False
+            c.append([t[0], d])
+        out.append(c)
+    return out[0], out[1]
 
 
 def do_sample(model, vae, positive, negative, image_tensor, seed, steps, cfg,

@@ -17,7 +17,7 @@ import latent_preview
 
 from ..flower_model import FloweR
 from ..flow_utils import frames_norm, occl_renorm
-from ..sampling_utils import histogram_match_tensor, apply_controlnet_to_cond, do_sample, frame_to_preview, get_cond_for_frame
+from ..sampling_utils import histogram_match_tensor, apply_controlnet, do_sample, frame_to_preview, get_cond_for_frame
 
 logger = logging.getLogger(__name__)
 
@@ -283,8 +283,7 @@ class SDCNTxt2Vid:
             pos_cond = get_cond_for_frame(positive, frame_num)
             neg_cond = get_cond_for_frame(negative, frame_num)
             if control_net is not None:
-                pos_cond = apply_controlnet_to_cond(pos_cond, control_net, pred_next_img, cn_strength)
-                neg_cond = apply_controlnet_to_cond(neg_cond, control_net, pred_next_img, cn_strength)
+                pos_cond, neg_cond = apply_controlnet(pos_cond, neg_cond, control_net, pred_next_img, cn_strength, vae)
 
             # --- Inpaint pass (processing_strength) ---
             inpainted = do_sample(

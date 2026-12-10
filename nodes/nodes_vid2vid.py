@@ -15,7 +15,7 @@ import comfy.model_management as mm
 import folder_paths
 
 from ..flow_utils import raft_estimate_flow, raft_load_model, raft_clear_memory, compute_diff_map
-from ..sampling_utils import histogram_match_tensor, apply_controlnet_to_cond, do_sample, frame_to_preview, get_cond_for_frame
+from ..sampling_utils import histogram_match_tensor, apply_controlnet, do_sample, frame_to_preview, get_cond_for_frame
 from ..model_downloader import ensure_model, register_model_folder
 
 logger = logging.getLogger(__name__)
@@ -210,8 +210,7 @@ class SDCNVid2Vid:
         pos_cond = get_cond_for_frame(positive, 0)
         neg_cond = get_cond_for_frame(negative, 0)
         if control_net is not None:
-            pos_cond = apply_controlnet_to_cond(pos_cond, control_net, curr_frame_tensor, cn_strength)
-            neg_cond = apply_controlnet_to_cond(neg_cond, control_net, curr_frame_tensor, cn_strength)
+            pos_cond, neg_cond = apply_controlnet(pos_cond, neg_cond, control_net, curr_frame_tensor, cn_strength, vae)
 
         # img2img first frame with full processing_strength
         styled_first = do_sample(
@@ -274,8 +273,7 @@ class SDCNVid2Vid:
             pos_cond = get_cond_for_frame(positive, i)
             neg_cond = get_cond_for_frame(negative, i)
             if control_net is not None:
-                pos_cond = apply_controlnet_to_cond(pos_cond, control_net, curr_frame_tensor, cn_strength)
-                neg_cond = apply_controlnet_to_cond(neg_cond, control_net, curr_frame_tensor, cn_strength)
+                pos_cond, neg_cond = apply_controlnet(pos_cond, neg_cond, control_net, curr_frame_tensor, cn_strength, vae)
 
             # --- Step 1: Process/inpaint ---
             processed = do_sample(
