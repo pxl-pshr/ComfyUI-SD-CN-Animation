@@ -76,16 +76,13 @@ Input frames whose width or height isn't a multiple of 8 (e.g. 854×480) are cen
 
 ### ControlNet
 
-**Depth, canny, lineart, etc.:** preprocess the input video and apply it with a regular **Apply ControlNet** node before the animation node. When the hint is a batch of images, frame N of the batch is used as the hint for frame N:
+Preprocess the input video and apply it with a regular **Apply ControlNet** node before the animation node. When the hint is a batch of images, frame N of the batch is used as the hint for frame N; a single image applies to every frame. For tile, use the loaded video frames as the image.
 
 ```
 VHS_LoadVideo ──→ LineArtPreprocessor ──→ Apply ControlNet ──→ positive / negative ──→ SD-CN Animation Vid2Vid
 ```
 
-**Tile:** the node's own `control_net` input uses the raw frame as the hint, which suits ControlNets that take plain RGB:
-
-- **Vid2Vid:** the current input video frame is the hint each frame.
-- **Txt2Vid:** the FloweR-predicted frame is the hint.
+**Txt2Vid** also has a `control_net` input that uses each FloweR-predicted frame as the hint (suits tile), since those frames only exist during generation.
 
 ### Prompt Scheduling (Experimental)
 

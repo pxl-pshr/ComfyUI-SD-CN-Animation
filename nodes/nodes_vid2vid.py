@@ -15,7 +15,7 @@ import comfy.model_management as mm
 import folder_paths
 
 from ..flow_utils import raft_estimate_flow, raft_load_model, raft_clear_memory, compute_diff_map
-from ..sampling_utils import histogram_match_tensor, apply_controlnet, do_sample, frame_to_preview, get_conds_for_frame
+from ..sampling_utils import histogram_match_tensor, do_sample, frame_to_preview, get_conds_for_frame
 from ..model_downloader import ensure_model, register_model_folder
 
 logger = logging.getLogger(__name__)
@@ -138,10 +138,6 @@ class SDCNVid2Vid:
                     "tooltip": "Blend current occlusion with previous to reduce ghosting"
                 }),
             },
-            "optional": {
-                "control_net": ("CONTROL_NET",),
-                "cn_strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10.0, "step": 0.01}),
-            }
         }
 
     RETURN_TYPES = ("IMAGE",)
@@ -157,8 +153,7 @@ class SDCNVid2Vid:
                  sampler_name, scheduler, processing_strength, fix_frame_strength,
                  blend_alpha, occlusion_mask_blur, occlusion_mask_flow_multiplier,
                  occlusion_mask_difo_multiplier, occlusion_mask_difs_multiplier,
-                 occlusion_mask_trailing,
-                 control_net=None, cn_strength=1.0):
+                 occlusion_mask_trailing):
 
         if frames.shape[0] < 2:
             raise ValueError("Vid2Vid requires at least 2 input frames.")
@@ -178,7 +173,7 @@ class SDCNVid2Vid:
                 sampler_name, scheduler, processing_strength, fix_frame_strength,
                 blend_alpha, occlusion_mask_blur, occlusion_mask_flow_multiplier,
                 occlusion_mask_difo_multiplier, occlusion_mask_difs_multiplier,
-                occlusion_mask_trailing, control_net, cn_strength,
+                occlusion_mask_trailing,
             )
         finally:
             raft_clear_memory()
@@ -188,7 +183,7 @@ class SDCNVid2Vid:
                   sampler_name, scheduler, processing_strength, fix_frame_strength,
                   blend_alpha, occlusion_mask_blur, occlusion_mask_flow_multiplier,
                   occlusion_mask_difo_multiplier, occlusion_mask_difs_multiplier,
-                  occlusion_mask_trailing, control_net, cn_strength):
+                  occlusion_mask_trailing):
 
         device = mm.get_torch_device()
         B, H, W, C = frames.shape
@@ -206,10 +201,8 @@ class SDCNVid2Vid:
         curr_frame_np = (frames[0].cpu().numpy() * 255).clip(0, 255).astype(np.uint8)
         curr_frame_tensor = frames[0:1]  # (1, H, W, 3)
 
-        # Get conditioning for first frame (supports prompt scheduling)
+        # Conditioning for this frame (prompt schedules and batched ControlNet hints)
         pos_cond, neg_cond = get_conds_for_frame(positive, negative, 0)
-        if control_net is not None:
-            pos_cond, neg_cond = apply_controlnet(pos_cond, neg_cond, control_net, curr_frame_tensor, cn_strength, vae)
 
         # img2img first frame with full processing_strength
         styled_first = do_sample(
@@ -268,10 +261,8 @@ class SDCNVid2Vid:
             # Occlusion mask as tensor for inpainting
             occl_tensor = torch.from_numpy(occlusion_mask_uint8[..., 0]).float().unsqueeze(0) / 255.0  # (1, H, W)
 
-            # Get conditioning for this frame (supports prompt scheduling)
+            # Conditioning for this frame (prompt schedules and batched ControlNet hints)
             pos_cond, neg_cond = get_conds_for_frame(positive, negative, i)
-            if control_net is not None:
-                pos_cond, neg_cond = apply_controlnet(pos_cond, neg_cond, control_net, curr_frame_tensor, cn_strength, vae)
 
             # --- Step 1: Process/inpaint ---
             processed = do_sample(

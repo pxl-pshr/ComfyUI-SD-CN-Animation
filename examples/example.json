@@ -709,12 +709,6 @@
           "name": "frames",
           "type": "IMAGE",
           "link": 17
-        },
-        {
-          "name": "control_net",
-          "shape": 7,
-          "type": "CONTROL_NET",
-          "link": null
         }
       ],
       "outputs": [
@@ -746,8 +740,7 @@
         5,
         2,
         0,
-        false,
-        1
+        false
       ]
     },
     {
